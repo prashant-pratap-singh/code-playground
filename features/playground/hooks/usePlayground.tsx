@@ -17,14 +17,15 @@ interface UsePlaygroundReturn {
   saveTemplateData: (data: TemplateFolder) => Promise<void>;
 }
 
-export const usePlayground = (id: string): UsePlaygroundReturn => {
+export const usePlayground = (id: string | undefined): UsePlaygroundReturn => {
+  const isInvalidId = !id || id === "undefined";
   const [playgroundData, setPlaygroundData] = useState<PlaygroundData | null>(null);
   const [templateData, setTemplateData] = useState<TemplateFolder | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const loadPlayground = useCallback(async () => {
-    if (!id) return;
+    if (!id || id === "undefined") return;
 
     try {
       setIsLoading(true);
@@ -68,6 +69,10 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
   }, [id]);
 
   const saveTemplateData = useCallback(async (data: TemplateFolder) => {
+    if (!id || id === "undefined") {
+      throw new Error("Cannot save playground without an ID");
+    }
+
     try {
       await SaveUpdatedCode(id, data);
       setTemplateData(data);
@@ -80,14 +85,14 @@ export const usePlayground = (id: string): UsePlaygroundReturn => {
   }, [id]);
 
  useEffect(() => {
-  void loadPlayground();
+  void Promise.resolve().then(loadPlayground);
 }, [loadPlayground]);
 
   return {
-    playgroundData,
-    templateData,
-    isLoading,
-    error,
+    playgroundData: isInvalidId ? null : playgroundData,
+    templateData: isInvalidId ? null : templateData,
+    isLoading: isInvalidId ? false : isLoading,
+    error: isInvalidId ? "Missing playground ID" : error,
     loadPlayground,
     saveTemplateData,
   };
