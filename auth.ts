@@ -83,20 +83,22 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
       return true;
     },
 
-    async jwt({ token, user, account }) {
-      if(!token.sub) return token;
-      const existingUser = await getUserById(token.sub)
+    async jwt({ token }) {
+  if (!token.sub) return token;
 
-      if(!existingUser) return token;
+  const existingUser = await db.user.findUnique({
+    where: { id: token.sub },
+    select: { name: true, email: true, role: true },
+  });
 
-      const exisitingAccount = await getAccountByUserId(existingUser.id);
+  if (!existingUser) return token;
 
-      token.name = existingUser.name;
-      token.email = existingUser.email;
-      token.role = existingUser.role;
+  token.name = existingUser.name;
+  token.email = existingUser.email;
+  token.role = existingUser.role;
 
-      return token;
-    },
+  return token;
+},
 
     async session({ session, token }) {
       // Attach the user ID from the token to the session
