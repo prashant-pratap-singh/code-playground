@@ -46,23 +46,31 @@ export const createPlayground = async (data:{
     title: string;
     template: "REACT" | "NEXTJS" | "EXPRESS" | "VUE" | "HONO" | "ANGULAR";
     description?: string;
-  })=>{
+  }): Promise<{ success: true; id: string } | { success: false; error: string }> => {
     const {template , title , description} = data;
 
-    const user = await currentUser();
     try {
+        const user = await currentUser();
+        if (!user?.id) {
+            return { success: false, error: "You must be signed in to create a playground." };
+        }
+
         const playground = await db.playground.create({
             data:{
                 title:title,
                 description:description,
                 template:template,
-                userId:user?.id!
+                userId:user.id
             }
         })
 
-        return playground;
+        return { success: true, id: playground.id };
     } catch (error) {
-        console.log(error)
+        console.error("Error creating playground:", error);
+        return {
+            success: false,
+            error: "Could not create playground. Check database connectivity and try again.",
+        };
     }
 }
 
