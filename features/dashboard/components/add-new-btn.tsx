@@ -25,8 +25,8 @@ const AddNewButton = () => {
     setSelectedTemplate(data)
     try {
       const res = await createPlayground(data);
-      if (!res?.id) {
-        toast.error("Failed to create playground");
+      if (!res.success) {
+        toast.error(res.error);
         return;
       }
 
