@@ -1,4 +1,4 @@
-A browser-based coding environment where you can write, run, and experiment with code, get AI-powered suggestions, and bring your ideas to life - all in one place.
+**CodePlayground** is an AI-integrated web IDE built entirely in the browser using **Next.js App Router**, **WebContainers**, **Monaco Editor**, and **local LLMs via Ollama**. It offers real-time code execution, an AI-powered chat assistant, and support for multiple tech stacks - all within a clean, intuitive interface designed for modern developers.
 
 ## Features
 
@@ -85,6 +85,21 @@ npm run dev
 ```
 
 Visit `http://localhost:3000` in your browser.
+
+---
+
+## 📁 Project Structure
+
+```
+.
+├── app/                     # App Router-based pages & routes
+├── components/              # UI components
+├── editor/                 # Monaco, File Explorer, Terminal
+├── lib/                     # Utility functions
+├── public/                  # Static files (incl. thumbnail)
+├── utils/                   # AI helpers, WebContainer logic
+└── README.md       
+```
 
 ---
 
