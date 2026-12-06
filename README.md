@@ -31,6 +31,65 @@ A browser-based coding environment where you can write, run, and experiment with
 
 ---
 
+## Installation
+
+### 1. Clone the repository
+```bash
+git clone https://github.com/prashant-pratap-singh/code-playground
+```
+### 2. Install Dependencies
+
+```bash
+npm install
+```
+### 3. Set up MongoDB
+Ensure you have a MongoDB instance running.
+
+### 4. Set Up Environment Variables
+
+Create a `.env.local` file using the template:
+
+```bash
+cp .env.example .env.local
+```
+
+Then, fill in your credentials:
+
+```env
+AUTH_SECRET=your_auth_secret
+AUTH_GOOGLE_ID=your_google_client_id
+AUTH_GOOGLE_SECRET=your_google_secret
+AUTH_GITHUB_ID=your_github_client_id
+AUTH_GITHUB_SECRET=your_github_secret
+DATABASE_URL=your_mongodb_connection_string
+NEXTAUTH_URL=http://localhost:3000
+```
+
+### 5. Initialize Prisma
+```bash
+npx prisma generate
+npx prisma db push
+```
+
+### 6. Start Local Ollama Model for AI features
+
+Make sure [Ollama](https://ollama.com/) and Docker are installed, then run:
+
+```bash
+ollama run codellama
+```
+
+Or use your preferred model that supports code generation.
+
+### 7. Run the Development Server
+
+```bash
+npm run dev
+```
+
+Visit `http://localhost:3000` in your browser.
+
+---
 
 ## 📄 License
 
