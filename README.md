@@ -49,9 +49,6 @@ Ensure you have a MongoDB instance running.
 
 Create a `.env.local` file using the template:
 
-```bash
-cp .env.example .env.local
-```
 
 Then, fill in your credentials:
 
