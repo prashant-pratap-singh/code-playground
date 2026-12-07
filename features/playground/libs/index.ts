@@ -1,27 +1,105 @@
 import { TemplateFile, TemplateFolder } from "./path-to-json";
 
-export function findFilePath(
-  file: TemplateFile,
+const fileName = (file: TemplateFile) =>
+  file.filename + (file.fileExtension ? "." + file.fileExtension : "");
+
+function searchFilePath(
   folder: TemplateFolder,
+  isMatch: (item: TemplateFile) => boolean,
   pathSoFar: string[] = []
 ): string | null {
   for (const item of folder.items) {
     if ("folderName" in item) {
-      const res = findFilePath(file, item, [...pathSoFar, item.folderName]);
+      const res = searchFilePath(item, isMatch, [...pathSoFar, item.folderName]);
       if (res) return res;
-    } else {
-      if (
-        item.filename === file.filename &&
-        item.fileExtension === file.fileExtension
-      ) {
-        return [
-          ...pathSoFar,
-          item.filename + (item.fileExtension ? "." + item.fileExtension : ""),
-        ].join("/");
-      }
+    } else if (isMatch(item)) {
+      return [...pathSoFar, fileName(item)].join("/");
     }
   }
   return null;
+}
+
+export function findFilePath(
+  file: TemplateFile,
+  folder: TemplateFolder
+): string | null {
+  // Prefer the exact node: other folders may hold a file with the same name
+  return (
+    searchFilePath(folder, (item) => item === file) ??
+    searchFilePath(
+      folder,
+      (item) =>
+        item.filename === file.filename &&
+        item.fileExtension === file.fileExtension
+    )
+  );
+}
+
+/** Returns a copy of the tree with new content for the one file at filePath. */
+export function updateFileContentAtPath(
+  folder: TemplateFolder,
+  filePath: string,
+  content: string,
+  parentPath = ""
+): TemplateFolder {
+  return {
+    ...folder,
+    items: folder.items.map((item) => {
+      const name = "folderName" in item ? item.folderName : fileName(item);
+      const itemPath = parentPath ? `${parentPath}/${name}` : name;
+      if ("folderName" in item) {
+        return updateFileContentAtPath(item, filePath, content, itemPath);
+      }
+      return itemPath === filePath ? { ...item, content } : item;
+    }),
+  };
+}
+
+/** Runs async tasks one after another, in the order they were added. */
+export function createTaskQueue() {
+  let tail: Promise<unknown> = Promise.resolve();
+
+  return function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = tail.then(task);
+    // A failed task must not block the tasks queued after it
+    tail = result.catch(() => undefined);
+    return result;
+  };
+}
+
+interface SavableOpenFile {
+  id: string;
+  content: string;
+  originalContent: string;
+  hasUnsavedChanges: boolean;
+}
+
+/** Records what was saved without discarding anything typed since. */
+export function markFileSaved<T extends SavableOpenFile>(
+  openFiles: T[],
+  fileId: string,
+  savedContent: string
+): T[] {
+  return openFiles.map((file) =>
+    file.id === fileId
+      ? {
+          ...file,
+          originalContent: savedContent,
+          hasUnsavedChanges: file.content !== savedContent,
+        }
+      : file
+  );
+}
+
+/** Copies a saved file into the preview, if the preview has booted. */
+export async function syncPreviewFile(
+  instance: object | null,
+  writeFile: (filePath: string, content: string) => Promise<void>,
+  filePath: string,
+  content: string
+): Promise<void> {
+  if (!instance) return;
+  await writeFile(filePath, content);
 }
 
 
@@ -67,18 +145,7 @@ export async function longPoll<T>(
  * Generates a unique file ID based on file location in folder structure
  * @param file The template file
  * @param rootFolder The root template folder containing all files
- * @returns A unique file identifier including full path
+ * @returns The file's full path, which is unique within the project
  */
-export const generateFileId = (file: TemplateFile, rootFolder: TemplateFolder): string => {
-  // Find the file's path in the folder structure
-  const path = findFilePath(file, rootFolder)?.replace(/^\/+/, '') || '';
-  
-  // Handle empty/undefined file extension
-  const extension = file.fileExtension?.trim();
-  const extensionSuffix = extension ? `.${extension}` : '';
-
-  // Combine path and filename
-  return path
-    ? `${path}/${file.filename}${extensionSuffix}`
-    : `${file.filename}${extensionSuffix}`;
-}
+export const generateFileId = (file: TemplateFile, rootFolder: TemplateFolder): string =>
+  findFilePath(file, rootFolder) ?? fileName(file);
