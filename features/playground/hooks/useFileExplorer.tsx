@@ -163,8 +163,8 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       // Use the passed saveTemplateData function
       await saveTemplateData(updatedTemplateData);
 
-      // Sync with web container
-      if (writeFileSync) {
+      // Sync with web container, if it has booted
+      if (instance && writeFileSync) {
         const filePath = parentPath
           ? `${parentPath}/${newFile.filename}.${newFile.fileExtension}`
           : `${newFile.filename}.${newFile.fileExtension}`;

@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { getPlaygroundById, SaveUpdatedCode } from '@/features/playground/actions';
 import type { TemplateFolder } from '@/features/playground/libs/path-to-json';
+import { createTaskQueue } from '@/features/playground/libs';
 
 type PlaygroundData = NonNullable<
   Awaited<ReturnType<typeof getPlaygroundById>>
@@ -68,13 +69,20 @@ export const usePlayground = (id: string | undefined): UsePlaygroundReturn => {
     }
   }, [id]);
 
+  // Every save rewrites the whole project, so saves are sent one at a time
+  const [enqueueSave] = useState(createTaskQueue);
+
   const saveTemplateData = useCallback(async (data: TemplateFolder) => {
     if (!id || id === "undefined") {
       throw new Error("Cannot save playground without an ID");
     }
 
     try {
-      await SaveUpdatedCode(id, data);
+      await enqueueSave(async () => {
+        // The action reports failure by returning null rather than throwing
+        const saved = await SaveUpdatedCode(id, data);
+        if (!saved) throw new Error("Playground was not saved");
+      });
       setTemplateData(data);
       toast.success("Changes saved successfully");
     } catch (error) {
@@ -82,7 +90,7 @@ export const usePlayground = (id: string | undefined): UsePlaygroundReturn => {
       toast.error("Failed to save changes");
       throw error;
     }
-  }, [id]);
+  }, [id, enqueueSave]);
 
  useEffect(() => {
   void Promise.resolve().then(loadPlayground);
