@@ -163,8 +163,8 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
       // Use the passed saveTemplateData function
       await saveTemplateData(updatedTemplateData);
 
-      // Sync with web container
-      if (writeFileSync) {
+      // Sync with web container, if it has booted
+      if (instance && writeFileSync) {
         const filePath = parentPath
           ? `${parentPath}/${newFile.filename}.${newFile.fileExtension}`
           : `${newFile.filename}.${newFile.fileExtension}`;
@@ -327,8 +327,6 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
 
     // Generate old and new file IDs using the same logic as openFile
     const oldFileId = generateFileId(file, templateData);
-    const newFile = { ...file, filename: newFilename, fileExtension: newExtension };
-    const newFileId = generateFileId(newFile, templateData);
 
     try {
       const updatedTemplateData = JSON.parse(
@@ -360,6 +358,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
           fileExtension: newExtension,
         } as TemplateFile;
         currentFolder.items[fileIndex] = updatedFile;
+        const newFileId = generateFileId(updatedFile, updatedTemplateData);
 
         // Update open files with new ID and names
         const updatedOpenFiles = openFiles.map((f) =>
@@ -390,7 +389,7 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
   },
 
   handleRenameFolder: async (folder, newFolderName, parentPath, saveTemplateData) => {
-    const { templateData } = get();
+    const { templateData, openFiles, activeFileId } = get();
     if (!templateData) return;
 
     try {
@@ -420,7 +419,19 @@ export const useFileExplorer = create<FileExplorerState>((set, get) => ({
         } as TemplateFolder;
         currentFolder.items[folderIndex] = updatedFolder;
 
-        set({ templateData: updatedTemplateData });
+        // File IDs are paths, so move the open files along with their folder
+        const prefix = parentPath ? `${parentPath}/` : "";
+        const oldPrefix = `${prefix}${folder.folderName}/`;
+        const moveId = (id: string) =>
+          id.startsWith(oldPrefix)
+            ? `${prefix}${newFolderName}/${id.slice(oldPrefix.length)}`
+            : id;
+
+        set({
+          templateData: updatedTemplateData,
+          openFiles: openFiles.map((f) => ({ ...f, id: moveId(f.id) })),
+          activeFileId: activeFileId && moveId(activeFileId),
+        });
 
         // Use the passed saveTemplateData function
         await saveTemplateData(updatedTemplateData);

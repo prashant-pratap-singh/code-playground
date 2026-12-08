@@ -1,5 +1,9 @@
 import { useState, useRef, useCallback } from "react";
 
+// A suggestion still pending after this long is abandoned. The local model
+// can take about 60 seconds when it first has to load.
+const SUGGESTION_TIMEOUT_MS = 90000;
+
 interface AISuggestionsState {
   suggestion: string | null;
   isLoading: boolean;
@@ -25,87 +29,96 @@ export const useAISuggestions = (): UseAISuggestionsReturn => {
     isEnabled: true,
   });
 
+  // Kept beside the state so fetchSuggestion reads the current setting
+  // without doing its work inside a state updater
+  const enabledRef = useRef(true);
+
   const toggleEnabled = useCallback(() => {
     console.log("Toggling AI suggestions");
-    setState((prev) => ({ ...prev, isEnabled: !prev.isEnabled }));
+    const isEnabled = !enabledRef.current;
+    enabledRef.current = isEnabled;
+    setState((prev) => ({ ...prev, isEnabled }));
   }, []);
+
+  // One request at a time: slow requests that pile up use all of the browser's
+  // connections to the site, and a save then waits behind them
+  const requestInFlight = useRef(false);
 
   const fetchSuggestion = useCallback(async (type: string, editor: any) => {
     console.log("Fetching AI suggestion...");
-    console.log("AI Suggestions Enabled:", state.isEnabled);
+    console.log("AI Suggestions Enabled:", enabledRef.current);
     console.log("Editor Instance Available:", !!editor);
 
-    // Use functional state update to get fresh state
-    setState((currentState) => {
-      if (!currentState.isEnabled) {
-        console.warn("AI suggestions are disabled.");
-        return currentState;
+    if (!enabledRef.current) {
+      console.warn("AI suggestions are disabled.");
+      return;
+    }
+
+    if (!editor) {
+      console.warn("Editor instance is not available.");
+      return;
+    }
+
+    const model = editor.getModel();
+    const cursorPosition = editor.getPosition();
+
+    if (!model || !cursorPosition) {
+      console.warn("Editor model or cursor position is not available.");
+      return;
+    }
+
+    // Skip this trigger while a request is pending
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
+
+    // Set loading state immediately
+    setState((prev) => ({ ...prev, isLoading: true }));
+
+    try {
+      const payload = {
+        fileContent: model.getValue(),
+        cursorLine: cursorPosition.lineNumber - 1,
+        cursorColumn: cursorPosition.column - 1,
+        suggestionType: type,
+      };
+      console.log("Request payload:", payload);
+
+      const response = await fetch("/api/code-suggestion", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(SUGGESTION_TIMEOUT_MS),
+      });
+
+      if (!response.ok) {
+        throw new Error(`API responded with status ${response.status}`);
       }
 
-      if (!editor) {
-        console.warn("Editor instance is not available.");
-        return currentState;
+      const data = await response.json();
+      console.log("API response:", data);
+
+      if (data.suggestion) {
+        const suggestionText = data.suggestion.trim();
+        setState((prev) => ({
+          ...prev,
+          suggestion: suggestionText,
+          position: {
+            line: cursorPosition.lineNumber,
+            column: cursorPosition.column,
+          },
+          isLoading: false,
+        }));
+      } else {
+        console.warn("No suggestion received from API.");
+        setState((prev) => ({ ...prev, isLoading: false }));
       }
-
-      const model = editor.getModel();
-      const cursorPosition = editor.getPosition();
-
-      if (!model || !cursorPosition) {
-        console.warn("Editor model or cursor position is not available.");
-        return currentState;
-      }
-
-      // Set loading state immediately
-      const newState = { ...currentState, isLoading: true };
-
-      // Perform the async operation
-      (async () => {
-        try {
-          const payload = {
-            fileContent: model.getValue(),
-            cursorLine: cursorPosition.lineNumber - 1,
-            cursorColumn: cursorPosition.column - 1,
-            suggestionType: type,
-          };
-          console.log("Request payload:", payload);
-
-          const response = await fetch("/api/code-suggestion", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
-          });
-
-          if (!response.ok) {
-            throw new Error(`API responded with status ${response.status}`);
-          }
-
-          const data = await response.json();
-          console.log("API response:", data);
-
-          if (data.suggestion) {
-            const suggestionText = data.suggestion.trim();
-            setState((prev) => ({
-              ...prev,
-              suggestion: suggestionText,
-              position: {
-                line: cursorPosition.lineNumber,
-                column: cursorPosition.column,
-              },
-              isLoading: false,
-            }));
-          } else {
-            console.warn("No suggestion received from API.");
-            setState((prev) => ({ ...prev, isLoading: false }));
-          }
-        } catch (error) {
-          console.error("Error fetching code suggestion:", error);
-          setState((prev) => ({ ...prev, isLoading: false }));
-        }
-      })();
-
-      return newState;
-    });
-  }, []); // Remove state.isEnabled from dependencies to prevent stale closures
+    } catch (error) {
+      console.error("Error fetching code suggestion:", error);
+      setState((prev) => ({ ...prev, isLoading: false }));
+    } finally {
+      requestInFlight.current = false;
+    }
+  }, []);
 
   const acceptSuggestion = useCallback(
     (editor: any, monaco: any) => {

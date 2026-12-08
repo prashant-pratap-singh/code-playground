@@ -37,8 +37,9 @@ export async function POST(request: NextRequest) {
     // Build AI prompt
     const prompt = buildPrompt(context, suggestionType)
 
-    // Call AI service (replace with your AI service)
-    const suggestion = await generateSuggestion(prompt)
+    // Call AI service (replace with your AI service). Passing the request's
+    // signal stops the model's work if the browser abandons the request.
+    const suggestion = await generateSuggestion(prompt, request.signal)
 
     return NextResponse.json({
       suggestion,
@@ -127,7 +128,7 @@ Generate suggestion:`
 /**
  * Generate suggestion using AI service
  */
-async function generateSuggestion(prompt: string): Promise<string> {
+async function generateSuggestion(prompt: string, signal?: AbortSignal): Promise<string> {
   try {
     // Replace this with your actual AI service call
     const response = await fetch("http://localhost:11434/api/generate", {
@@ -139,9 +140,11 @@ async function generateSuggestion(prompt: string): Promise<string> {
         stream: false,
         options: {
           temperature: 0.7,
-          max_tokens: 300,
+          // Ollama's name for the output length limit; a completion is short
+          num_predict: 64,
         },
       }),
+      signal,
     })
 
     if (!response.ok) {

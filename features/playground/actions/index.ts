@@ -79,6 +79,8 @@ export const getAllPlaygroundForUser = async ()=>{
     const user = await currentUser();
     try {
         const user  = await currentUser();
+        // An undefined userId would remove the filter and match every playground
+        if (!user?.id) return [];
         const playground = await db.playground.findMany({
             where:{
                 userId:user?.id!
@@ -104,6 +106,9 @@ export const getAllPlaygroundForUser = async ()=>{
 
 export const getPlaygroundById = async (id:string)=>{
     try {
+        const user = await currentUser();
+        if (!user?.id) return null;
+
         const playground = await db.playground.findUnique({
             where:{id},
             select:{
@@ -124,9 +129,15 @@ export const getPlaygroundById = async (id:string)=>{
 
 export const SaveUpdatedCode = async (playgroundId: string, data: TemplateFolder) => {
   const user = await currentUser();
-  if (!user) return null;
+  if (!user?.id) return null;
 
   try {
+    const ownedPlayground = await db.playground.findUnique({
+      where: { id: playgroundId, userId: user.id },
+      select: { id: true },
+    });
+    if (!ownedPlayground) return null;
+
     const updatedPlayground = await db.templateFile.upsert({
       where: {
         playgroundId, // now allowed since playgroundId is unique
@@ -149,8 +160,11 @@ export const SaveUpdatedCode = async (playgroundId: string, data: TemplateFolder
 
 export const deleteProjectById = async (id:string)=>{
     try {
+        const user = await currentUser();
+        if (!user?.id) throw new Error("Unauthorized");
+
         await db.playground.delete({
-            where:{id}
+            where:{id, userId:user.id}
         })
         revalidatePath("/dashboard")
     } catch (error) {
@@ -161,9 +175,12 @@ export const deleteProjectById = async (id:string)=>{
 
 export const editProjectById = async (id:string,data:{title:string , description:string})=>{
     try {
+        const user = await currentUser();
+        if (!user?.id) throw new Error("Unauthorized");
+
         await db.playground.update({
-            where:{id},
-            data:data
+            where:{id, userId:user.id},
+            data:{title:data.title, description:data.description}
         })
         revalidatePath("/dashboard")
     } catch (error) {
@@ -173,9 +190,12 @@ export const editProjectById = async (id:string,data:{title:string , description
 
 export const duplicateProjectById = async (id: string) => {
     try {
+        const user = await currentUser();
+        if (!user?.id) throw new Error("Unauthorized");
+
         // Fetch the original playground data
         const originalPlayground = await db.playground.findUnique({
-            where: { id },
+            where: { id, userId: user.id },
             include: {
                 templateFiles: true, // Include related template files
             },

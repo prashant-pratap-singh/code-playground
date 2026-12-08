@@ -52,7 +52,11 @@ import { PlaygroundEditor } from "@/features/playground/components/playground-ed
 import { useWebContainer } from "@/features/webContainers/hooks/useWebContainer";
 import WebContainerPreview from "@/features/webContainers/components/webcontainer-preview";
 import LoadingStep from "@/components/ui/loader";
-import { findFilePath } from "@/features/playground/libs";
+import {
+  markFileSaved,
+  syncPreviewFile,
+  updateFileContentAtPath,
+} from "@/features/playground/libs";
 import ToggleAI from "@/features/playground/components/toggle-ai";
 import { useAISuggestions } from "@/features/ai/hooks/useAISuggestion";
 
@@ -192,56 +196,34 @@ const Page = () => {
       if (!latestTemplateData) return;
 
       try {
-        const filePath = findFilePath(fileToSave, latestTemplateData);
-        if (!filePath) {
-          toast.error(
-            `Could not find path for file: ${fileToSave.filename}.${fileToSave.fileExtension}`
-          );
-          return;
-        }
-
-        const updatedTemplateData = JSON.parse(
-          JSON.stringify(latestTemplateData)
+        // An open file's ID is its full path in the project
+        const filePath = fileToSave.id;
+        const updatedTemplateData = updateFileContentAtPath(
+          latestTemplateData,
+          filePath,
+          fileToSave.content
         );
 
-        const updateFileContent = (items: any[]): any[] =>
-          items.map((item) => {
-            if ("folderName" in item) {
-              return { ...item, items: updateFileContent(item.items) };
-            } else if (
-              item.filename === fileToSave.filename &&
-              item.fileExtension === fileToSave.fileExtension
-            ) {
-              return { ...item, content: fileToSave.content };
-            }
-            return item;
-          });
-        updatedTemplateData.items = updateFileContent(
-          updatedTemplateData.items
-        );
+        // Update the tree before waiting, so a save started meanwhile
+        // (for example by Save All) builds on this one
+        setTemplateData(updatedTemplateData);
 
-        if (writeFileSync) {
-          await writeFileSync(filePath, fileToSave.content);
+        // Skipped while the preview is still booting or unavailable
+        await syncPreviewFile(instance, writeFileSync, filePath, fileToSave.content);
+        if (instance) {
           lastSyncedContent.current.set(fileToSave.id, fileToSave.content);
-          if (instance && instance.fs) {
-            await instance.fs.writeFile(filePath, fileToSave.content);
-          }
         }
 
         await saveTemplateData(updatedTemplateData);
-        setTemplateData(updatedTemplateData);
 
-        const updatedOpenFiles = openFiles.map((f) =>
-          f.id === targetFileId
-            ? {
-                ...f,
-                content: fileToSave.content,
-                originalContent: fileToSave.content,
-                hasUnsavedChanges: false,
-              }
-            : f
+        // Keep anything typed while the save was in progress
+        setOpenFiles(
+          markFileSaved(
+            useFileExplorer.getState().openFiles,
+            targetFileId,
+            fileToSave.content
+          )
         );
-        setOpenFiles(updatedOpenFiles);
 
         toast.success(
           `Saved ${fileToSave.filename}.${fileToSave.fileExtension}`
