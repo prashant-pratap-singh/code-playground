@@ -23,6 +23,12 @@ registerHooks({
     // Faked only for tests that supply it; the ownership tests load the real actions
     if (specifier === "@/features/playground/actions" && globalThis.__fakes?.actions)
       return { url: "fake:actions", shortCircuit: true };
+    // Hooks whose work starts inside a state update need state that updates
+    // outside a render; faked only for tests that supply it
+    if (specifier === "react" && globalThis.__fakes?.react)
+      return { url: "fake:react", shortCircuit: true };
+    // Route handlers import this without the extension Node needs
+    if (specifier === "next/server") return next("next/server.js", context);
 
     let base;
     if (specifier.startsWith("@/")) base = path.join(root, specifier.slice(2));
@@ -41,6 +47,12 @@ registerHooks({
         format: "module",
         source:
           "export const { getPlaygroundById, SaveUpdatedCode } = globalThis.__fakes.actions;",
+        shortCircuit: true,
+      };
+    if (url === "fake:react")
+      return {
+        format: "module",
+        source: "export const { useState, useRef, useCallback } = globalThis.__fakes.react;",
         shortCircuit: true,
       };
     if (url.startsWith("fake:"))

@@ -30,7 +30,8 @@ Keep responses concise but comprehensive. Use code blocks with language specific
   const prompt = fullMessages.map((msg) => `${msg.role}: ${msg.content}`).join("\n\n")
 
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 60000)
+  // The local model writes about 3 tokens a second on this machine
+  const timeoutId = setTimeout(() => controller.abort(), 180000)
 
   try {
     const response = await fetch("http://localhost:11434/api/generate", {
@@ -45,10 +46,8 @@ Keep responses concise but comprehensive. Use code blocks with language specific
         options: {
           temperature: 0.7,
           top_p: 0.9,
-          max_tokens: 1000,
-          num_predict: 1000,
+          num_predict: 400,
           repeat_penalty: 1.1,
-          context_length: 4096,
         },
       }),
       signal: controller.signal,
@@ -105,7 +104,6 @@ Return only the enhanced prompt, nothing else.`
         stream: false,
         options: {
           temperature: 0.3,
-          max_tokens: 500,
         },
       }),
     })
