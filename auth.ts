@@ -77,6 +77,25 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
               sessionState: account.session_state,
             },
           });
+        } else if (account.access_token) {
+          // Keep the provider's newly issued token; the one saved earlier
+          // may have been revoked. Fields the provider did not send stay as they are.
+          await db.account.update({
+            where: {
+              provider_providerAccountId: {
+                provider: account.provider,
+                providerAccountId: account.providerAccountId,
+              },
+            },
+            data: {
+              accessToken: account.access_token,
+              refreshToken: account.refresh_token,
+              expiresAt: account.expires_at,
+              tokenType: account.token_type,
+              scope: account.scope,
+              idToken: account.id_token,
+            },
+          });
         }
       }
 
